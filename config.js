@@ -18,7 +18,7 @@ const defaultSettings = {
     notificationsEnabled: true,
     // 모아보기 인덱스: { chatKey: { chatName, count, lastAt, avatar?, chName?, fileName?, groupId?, groupChatId? } }
     // 다시 읽어올 때 쓰는 건 캐릭터 채팅이면 avatar+chName+fileName, 그룹이면 groupChatId.
-    // 시뮬 본문은 여기 안 들어간다 — 원본은 채팅 파일, 본문 캐시는 store.js 메모리.
+    // 구버전 출처 인덱스는 이전 기록 식별용으로 보존한다. 본문은 독립 사용자 파일에 저장한다.
     globalIndex: {},
     // 인덱스를 다시 만들어야 하는 상태면 true (다음 모아보기에서 스캔)
     globalIndexStale: false,
@@ -71,7 +71,7 @@ export function ensureSettings() {
         s.globalIndexStale = true;
     }
     // s.globalSimulations(구버전 본문 사본)는 여기서 건드리지 않는다.
-    // store.js 의 migrateLegacyGlobalStore() 가 백업한 뒤 지운다.
+    // 캐릭터 저장소로 이전해도 원본 사본을 보존한다.
     if (typeof s.translationEnabled !== 'boolean') s.translationEnabled = false;
     if (!s.translationTargetLang) s.translationTargetLang = '한국어';
     if (typeof s.translationCustomPrompt !== 'string') s.translationCustomPrompt = '';

@@ -1,3 +1,4 @@
+import { getRpInput, draftKey } from '../rp-data.js';
 /**
  * 시뮬 상세 뷰와 응답 파트 렌더러.
  */
@@ -217,6 +218,12 @@ export function renderDetailView() {
                 ${responseCount === 0 ? '아직 응답이 없습니다...' : renderResponseParts(sim, currentIdx, S.editingPartIdx, false)}
             </div>
         </div>
+        ${responseCount > 0 ? `<div class="sim-rp-composer">
+            <label for="sim-rp-input"><i class="fa-solid fa-comments"></i> 시뮬 안에서 RP</label>
+            <p>내 대사와 행동을 입력하면 이 장면에서 대화가 이어집니다. 본편 채팅에는 추가되지 않습니다.</p>
+            <textarea id="sim-rp-input" rows="3" placeholder='"그럼 나랑 같이 갈래?" *그의 소매를 살짝 잡았다.*'>${escapeHtml(S.rpDrafts[draftKey(sim, currentIdx)] || '')}</textarea>
+            <button class="sim-btn sim-btn-primary" id="sim-rp-send"><i class="fa-solid fa-paper-plane"></i> RP 보내기</button>
+        </div>` : ''}
     </div>`;
 
     container.innerHTML = html;
@@ -251,7 +258,7 @@ export function renderDetailView() {
     container.addEventListener('click', (event) => {
         if (S.simGenerating || S.isTranslating) {
             const action = event.target.closest('button, [data-action], #sim-edit-settings-btn');
-            if (action) { event.preventDefault(); event.stopImmediatePropagation(); }
+            if (action && action.dataset.simStop !== '1') { event.preventDefault(); event.stopImmediatePropagation(); }
         }
     }, { capture: true, once: false, signal: replaceDetailGuard() });
     document.getElementById('sim-back-to-list')?.addEventListener('click', goToList);
@@ -571,6 +578,21 @@ export function renderDetailView() {
         }
     });
 
+    const rpInput = document.getElementById('sim-rp-input');
+    rpInput?.addEventListener('input', () => { S.rpDrafts[draftKey(sim, currentIdx)] = rpInput.value; });
+    document.getElementById('sim-rp-send')?.addEventListener('click', (event) => {
+        if (event.currentTarget.dataset.simStop === '1') { stopSimGeneration(); return; }
+        const text = rpInput?.value.trim();
+        if (!text) { rpInput?.focus(); return; }
+        handleContinueSimulation(sim, currentIdx, '', { rpInput: text });
+    });
+    rpInput?.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) {
+            event.preventDefault();
+            document.getElementById('sim-rp-send')?.click();
+        }
+    });
+
     document.getElementById('sim-continue')?.addEventListener('click', (e) => {
         if (e.currentTarget.dataset.simStop === '1') { stopSimGeneration(); return; }
         handleContinueSimulation(sim, sim.currentIndex || 0);
@@ -674,11 +696,13 @@ export function renderResponseParts(sim, responseIdx, currentEditPart = null, is
     return parts.map((part, partIdx) => {
         const isCont = partIdx > 0;
         const partKey = `${prefix}-part-${partIdx}`;
+        const rp = getRpInput(sim, responseIdx, partIdx);
+        const userTurn = rp ? `<div class="sim-rp-user"><strong>${escapeHtml(rp.name || '나')}</strong><div>${escapeHtml(rp.text)}</div></div>` : '';
 
         // 모아보기는 읽기 전용이라 수정 모드로 들어오지 않는다.
         if (!isGlobal && currentEditPart === partIdx) {
             // 수정 모드
-            return `<div class="sim-response-part" data-part-idx="${partIdx}">
+            return `${userTurn}<div class="sim-response-part" data-part-idx="${partIdx}">
                 <textarea class="sim-edit-response-textarea" id="${partKey}-edit-input">${escapeHtml(part)}</textarea>
                 <div class="sim-edit-prompt-actions">
                     <button class="sim-btn" data-action="part-edit-cancel" data-part="${partIdx}">취소</button>
@@ -741,7 +765,7 @@ export function renderResponseParts(sim, responseIdx, currentEditPart = null, is
             ${isCont ? `<button class="sim-btn-icon sim-btn-icon-sm sim-btn-icon-danger" data-action="part-delete" data-part="${partIdx}" title="삭제"><i class="fa-solid fa-xmark"></i></button>` : ''}
         </div>`;
 
-        return `<div class="sim-response-part" data-part-idx="${partIdx}">
+        return `${userTurn}<div class="sim-response-part" data-part-idx="${partIdx}">
             ${actions}
             <div class="sim-response-part-text">${renderResponseText(displayText)}</div>
         </div>`;

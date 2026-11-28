@@ -1,9 +1,12 @@
+import { getContext } from '../../../../extensions.js';
+import { getCurrentOwnerKey } from '../store.js';
+import { switchToTargetChat } from '../multiSend.js';
+import { openPopupToSim } from '../popup.js';
 import { getSavedPrompts } from '../prompt-storage.js';
 /**
- * 모아보기: 전체 채팅방 목록 → 방별 시뮬 목록 → 시뮬 상세.
+ * 모아보기: 캐릭터 목록 → 캐릭터별 시뮬 목록 → 시뮬 상세.
  *
- * 읽기 전용이다. 목록은 설정에 저장된 인덱스(방 이름·개수·최신시각)만 보고 그리고,
- * 시뮬 본문은 방을 펼칠 때 그 채팅 파일 하나만 읽어 온다.
+ * 보관된 기록을 조회하고, RP 버튼으로 해당 캐릭터의 편집 화면을 연다.
  */
 import {
     escapeHtml,
@@ -26,6 +29,38 @@ import {
     renderResponseParts,
     renderAnchorRow,
 } from './detail.js';
+
+
+function avatarMarkup(entry) {
+    const image = entry.avatar ? `<img class="sim-character-avatar" src="/thumbnail?type=avatar&amp;file=${escapeHtml(encodeURIComponent(entry.avatar))}" alt="" loading="lazy">` : '';
+    return `<span class="sim-avatar-wrap"><i class="fa-solid ${entry.kind === 'group' ? 'fa-users' : 'fa-user'}"></i>${image}</span>`;
+}
+function bindAvatarFallback(container) {
+    container.querySelectorAll('.sim-character-avatar').forEach(img => {
+        img.addEventListener('error', () => img.remove(), { once: true });
+    });
+}
+async function openForRp(key, sim, responseIndex) {
+    if (S.simGenerating || S.multiSendRunning || S.isTranslating) return;
+    const entry = getGlobalIndex()[key];
+    if (!entry) return;
+    try {
+        if (getCurrentOwnerKey() !== key) {
+            const ctx = getContext();
+            if (entry.avatar) {
+                const index = (ctx.characters || []).findIndex(c => c.avatar === entry.avatar);
+                if (index < 0) throw new Error('원래 캐릭터 카드를 찾을 수 없습니다. 기록은 보관되어 있습니다.');
+                await switchToTargetChat({ type: 'char', id: index, avatar: entry.avatar, name: entry.chatName });
+            } else if (entry.groupId) {
+                await switchToTargetChat({ type: 'group', id: entry.groupId, name: entry.chatName });
+            } else throw new Error('캐릭터를 확인할 수 없는 이전 기록입니다. 백업 후 원하는 캐릭터에서 가져와 주세요.');
+        }
+        if (getCurrentOwnerKey() !== key) throw new Error('캐릭터가 변경되어 RP 열기를 중단했습니다.');
+        sim.currentIndex = responseIndex;
+        openPopupToSim(sim.id);
+        document.getElementById('sim-rp-input')?.focus();
+    } catch (error) { toastr.error(error.message, '시뮬 RP'); }
+}
 
 /**
  * 지금 펼쳐 놓은 방의 시뮬 본문. 목록 → 상세를 오갈 때 매번 다시 읽지 않으려고 붙들어 둔다.
@@ -73,9 +108,9 @@ export async function rescanWithFeedback() {
     if (total < 0) {
         toastr.error('스캔에 실패했습니다.', '시뮬 매니저');
     } else if (complete) {
-        toastr.info(`${total}개의 시뮬레이션을 찾았습니다.`, '시뮬 매니저');
+        toastr.info(`${total}개의 시뮬레이션을 캐릭터별로 보관하고 있습니다.`, '시뮬 매니저');
     } else {
-        toastr.warning(`${total}개를 찾았지만 일부 채팅을 읽지 못했습니다. 비어 보이는 방은 새로고침으로 다시 시도해 주세요.`, '시뮬 매니저');
+        toastr.warning(`${total}개를 찾았지만 일부 채팅을 읽지 못했습니다. 새로고침으로 다시 시도해 주세요.`, '시뮬 매니저');
     }
 }
 
@@ -98,8 +133,8 @@ export function renderGlobalListView() {
     html += `<div class="sim-global-title">
         <span><i class="fa-solid fa-layer-group"></i> 전체 시뮬레이션 모아보기</span>
         <span class="sim-global-actions">
-            <button class="sim-btn sim-btn-sm" id="sim-global-export" title="전체 시뮬을 방별 JSON 으로 나눠 zip 백업"><i class="fa-solid fa-download"></i> 백업</button>
-            <button class="sim-btn sim-btn-sm" id="sim-global-cleanup" title="삭제된 채팅·빈 항목 정리"><i class="fa-solid fa-broom"></i> 정리</button>
+            <button class="sim-btn sim-btn-sm" id="sim-global-export" title="전체 시뮬을 캐릭터별 JSON 으로 나눠 zip 백업"><i class="fa-solid fa-download"></i> 백업</button>
+            <button class="sim-btn sim-btn-sm" id="sim-global-cleanup" title="이전 채팅 기록 다시 확인"><i class="fa-solid fa-broom"></i> 정리</button>
             <button class="sim-btn sim-btn-sm" id="sim-global-rescan" title="다시 스캔"><i class="fa-solid fa-arrows-rotate"></i> 새로고침</button>
         </span>
     </div>`;
@@ -112,7 +147,7 @@ export function renderGlobalListView() {
             html += `
             <div class="sim-global-chat-item" data-chat-key="${escapeHtml(key)}">
                 <div class="sim-global-chat-name">
-                    <i class="fa-solid fa-user"></i> ${escapeHtml(data.chatName || key)}
+                    ${avatarMarkup(data)} <span>${escapeHtml(data.chatName || key)}<small class="sim-character-id">${escapeHtml(key.slice(0, 8))}</small></span>
                 </div>
                 <div class="sim-global-chat-meta">
                     <span class="sim-global-chat-count">${data.count}개</span>
@@ -123,6 +158,7 @@ export function renderGlobalListView() {
     }
     html += `</div>`;
     container.innerHTML = html;
+    bindAvatarFallback(container);
 
     const footer = document.getElementById('sim-footer');
     if (footer) { footer.innerHTML = ''; footer.classList.add('hidden'); }
@@ -152,7 +188,7 @@ export function renderGlobalListView() {
             if (typeof toastr !== 'undefined') {
                 const total = removedEmpty + removedGone;
                 if (total === 0) {
-                    toastr.info('정리할 항목이 없습니다.', '시뮬 매니저');
+                    toastr.info('기록 확인을 마쳤습니다. 채팅이나 캐릭터가 삭제되어도 보관된 시뮬은 유지됩니다.', '시뮬 매니저');
                 } else {
                     let msg = `${total}개 항목 정리됨 (빈 항목 ${removedEmpty}, 삭제된 채팅 ${removedGone})`;
                     if (!prunedGone) msg += ' · 일부 채팅 목록을 못 읽어 유령 항목 정리는 건너뜀';
@@ -200,10 +236,10 @@ export async function renderGlobalSimListView() {
 
     let html = `<div class="sim-global-list-view">`;
     html += `<button class="sim-btn" id="sim-back-to-global-list" style="align-self:flex-start;">
-        <i class="fa-solid fa-arrow-left"></i> 채팅 목록으로
+        <i class="fa-solid fa-arrow-left"></i> 캐릭터 목록으로
     </button>`;
     html += `<div class="sim-global-chat-badge">
-        <i class="fa-solid fa-user"></i> ${escapeHtml(entry.chatName || chatKey)}
+        ${avatarMarkup(entry)} ${escapeHtml(entry.chatName || chatKey)}
     </div>`;
 
     const sorted = [...viewSims].reverse();
@@ -218,7 +254,7 @@ export async function renderGlobalSimListView() {
             const found = savedPrompts.find(p => p.content === sim.promptText);
             const displayName = getSimDisplayTitle(found && !sim.customTitle ? { ...sim, promptName: found.name } : sim);
             html += `
-                <div class="sim-item sim-global-item" data-sim-id="${sim.id}">
+                <div class="sim-item sim-global-item" data-sim-id="${escapeHtml(sim.id)}">
                     <div class="sim-item-prompt">${escapeHtml(displayName)}</div>
                     <div class="sim-item-meta">
                         <span>${date}</span>
@@ -229,6 +265,7 @@ export async function renderGlobalSimListView() {
     }
     html += `</div>`;
     container.innerHTML = html;
+    bindAvatarFallback(container);
 
     const footer = document.getElementById('sim-footer');
     if (footer) { footer.innerHTML = ''; footer.classList.add('hidden'); }
@@ -283,7 +320,7 @@ export function renderGlobalDetailView() {
         </button>
 
         <div class="sim-global-chat-badge">
-            <i class="fa-solid fa-user"></i> ${escapeHtml(entry.chatName || chatKey)}
+            ${avatarMarkup(entry)} ${escapeHtml(entry.chatName || chatKey)}
         </div>
 
         <div class="sim-detail-prompt-box">
@@ -313,14 +350,18 @@ export function renderGlobalDetailView() {
         </div>
 
         <div class="sim-readonly-note">
-            <i class="fa-solid fa-circle-info"></i> 모아보기는 읽기 전용입니다. 수정하려면 해당 채팅방에서 여세요.
+            <button class="sim-btn sim-btn-primary" id="sim-global-open-rp"><i class="fa-solid fa-comments"></i> 이 시뮬에서 RP 하기</button>
+            <p>해당 캐릭터를 열어 RP 입력창으로 이동합니다. 시뮬 대화는 본편과 별도로 저장됩니다.</p>
         </div>
     </div>`;
 
     container.innerHTML = html;
+    bindAvatarFallback(container);
 
     const footer = document.getElementById('sim-footer');
     if (footer) { footer.innerHTML = ''; footer.classList.add('hidden'); }
+
+    document.getElementById('sim-global-open-rp')?.addEventListener('click', () => openForRp(chatKey, sim, currentIdx));
 
     // 이벤트
     document.getElementById('sim-back-to-global-simlist')?.addEventListener('click', () => {

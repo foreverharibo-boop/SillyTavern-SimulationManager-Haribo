@@ -42,6 +42,7 @@ export const S = {
     activeGenerationButton: null,
     unsavedChatKey: null,
     createDrafts: {},
+    rpDrafts: {},
     /** 사용자가 '중단'을 눌러 abort 했는지 */
     simAborted: false,
 

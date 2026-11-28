@@ -1,3 +1,4 @@
+import { responseTranscript } from './rp-data.js';
 /**
  * SillyTavern - Simulation Manager
  * 순수 유틸리티 (공유 상태 의존 없음)
@@ -72,7 +73,7 @@ export function getSimAliases(sim) {
 export function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
-    return div.innerHTML;
+    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 // 외부에서 복붙된 nbsp 류를 일반 공백으로 정리 (시뮬 요청 텍스트에만 적용)
@@ -85,12 +86,7 @@ export function normalizePromptText(text) {
  * 원본 + continuation을 합친 전체 텍스트 반환.
  */
 export function getFullResponseText(sim, responseIdx) {
-    const base = sim.responses[responseIdx] || '';
-    const conts = sim.continuations?.[String(responseIdx)] || [];
-    return [base, ...conts].filter(Boolean).reduce((text, part) => {
-        if (!text) return part;
-        return text + (/\s$/.test(text) || /^\s/.test(part) ? '' : '\n\n') + part;
-    }, '');
+    return responseTranscript(sim, responseIdx);
 }
 
 /**

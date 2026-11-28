@@ -53,9 +53,9 @@ export function renderListView() {
     <div class="sim-list-toolbar">
         <button class="sim-new-btn" id="sim-go-create"><i class="fa-solid fa-plus"></i> 새 시뮬레이션</button>
         <div class="sim-more-wrap">
-            <button class="sim-more-btn" id="sim-list-more" aria-label="이 방 시뮬 관리"><i class="fa-solid fa-ellipsis-vertical"></i></button>
+            <button class="sim-more-btn" id="sim-list-more" aria-label="이 캐릭터 시뮬 관리"><i class="fa-solid fa-ellipsis-vertical"></i></button>
             <div class="sim-more-menu hidden" id="sim-list-more-menu">
-                <button class="sim-more-item" data-action="export"><i class="fa-solid fa-download"></i> 이 방 백업</button>
+                <button class="sim-more-item" data-action="export"><i class="fa-solid fa-download"></i> 캐릭터 백업</button>
                 <button class="sim-more-item" data-action="import"><i class="fa-solid fa-file-import"></i> 가져오기</button>
                 <button class="sim-more-item sim-more-item-danger" data-action="delete-all"><i class="fa-solid fa-trash"></i> 전체 삭제</button>
             </div>
@@ -116,7 +116,7 @@ export function renderListView() {
 }
 
 // ============================================
-// 점세개 메뉴: 이 방 백업 · 가져오기 · 전체 삭제
+// 점세개 메뉴: 캐릭터 백업 · 가져오기 · 전체 삭제
 // ============================================
 function setupListMoreMenu(container) {
     const btn = document.getElementById('sim-list-more');
@@ -157,7 +157,7 @@ function setupListMoreMenu(container) {
 
 function handleExportRoom() {
     const count = exportCurrentChatBackup();
-    if (count > 0) toastr.success(`이 방 시뮬 ${count}개를 백업 파일로 내보냈습니다.`, '시뮬 매니저');
+    if (count > 0) toastr.success(`이 캐릭터 시뮬 ${count}개를 백업 파일로 내보냈습니다.`, '시뮬 매니저');
     else toastr.info('백업할 시뮬이 없습니다.', '시뮬 매니저');
 }
 
@@ -179,7 +179,7 @@ async function handleImportRoom(file) {
     }
 }
 
-/** 백업에 방이 여럿이면 어느 방을 넣을지 고른다. 현재 방과 키가 같은 게 있으면 그걸 기본 선택. */
+/** 백업에 기록 묶음이 여럿이면 어느 방을 넣을지 고른다. 현재 방과 키가 같은 게 있으면 그걸 기본 선택. */
 function pickBackupRoom(rooms, currentKey) {
     return new Promise((resolve) => {
         const overlay = document.createElement('div');
@@ -188,8 +188,8 @@ function pickBackupRoom(rooms, currentKey) {
             `<option value="${i}"${r.key === currentKey ? ' selected' : ''}>${escapeHtml(r.chatName)} (${r.simulations.length}개)</option>`).join('');
         overlay.innerHTML = `
         <div class="sim-dialog-box">
-            <div class="sim-dialog-title"><i class="fa-solid fa-file-import"></i> 가져올 방 선택</div>
-            <div class="sim-dialog-desc">백업에 방이 ${rooms.length}개 있습니다. 고른 방의 시뮬을 <b>${escapeHtml(getCurrentChatDisplayName())}</b>에 넣습니다.</div>
+            <div class="sim-dialog-title"><i class="fa-solid fa-file-import"></i> 가져올 기록 선택</div>
+            <div class="sim-dialog-desc">백업에 기록 묶음이 ${rooms.length}개 있습니다. 고른 묶음의 시뮬을 <b>${escapeHtml(getCurrentChatDisplayName())}</b>에 넣습니다.</div>
             <select class="sim-saved-prompts-select" id="sim-import-room-select">${options}</select>
             <div class="sim-dialog-buttons">
                 <button class="sim-btn" id="sim-import-cancel">취소</button>
@@ -213,7 +213,7 @@ async function handleDeleteAllRoom() {
         toastr.info('삭제할 시뮬이 없습니다.', '시뮬 매니저');
         return;
     }
-    if (!confirm(`이 방의 시뮬 ${count}개를 모두 삭제하시겠습니까?\n되돌릴 수 없습니다. 필요하면 먼저 백업하세요.`)) return;
+    if (!confirm(`이 캐릭터의 모든 채팅에서 공유하는 시뮬 ${count}개를 모두 삭제하시겠습니까?\n되돌릴 수 없습니다. 필요하면 먼저 백업하세요.`)) return;
     try {
         const removed = await deleteAllSimsInCurrentChat();
         toastr.success(`시뮬 ${removed}개를 삭제했습니다.`, '시뮬 매니저');
@@ -299,7 +299,7 @@ export function renderCreateView() {
             <div class="sim-field">
                 <label>내용</label>
                 <textarea class="sim-prompt-textarea sim-prompt-textarea-lg" id="sim-prompt-input" placeholder="프롬프트 내용"></textarea>
-                <small>생성·재생성은 현재 채팅 내용을 사용합니다. 생성 당시 대화는 따로 고정되지 않습니다.</small>
+                <small>생성·재생성은 현재 캐릭터 내용을 사용합니다. 생성 당시 대화는 따로 고정되지 않습니다.</small>
             </div>
         </div>
 

@@ -12,7 +12,7 @@ function removeIndexed(map, index) {
 export function deleteResponse(sim, index) {
     if (!Number.isInteger(index) || index < 0 || index >= sim.responses.length) return;
     sim.responses.splice(index, 1);
-    for (const field of ['continuations', 'continuationDirections', 'partVariants', 'responseAnchors', 'translations', 'partTranslations']) {
+    for (const field of ['continuations', 'rpInputs', 'continuationDirections', 'partVariants', 'responseAnchors', 'translations', 'partTranslations']) {
         if (sim[field]) sim[field] = removeIndexed(sim[field], index);
     }
     sim.currentIndex = Math.max(0, Math.min(index, sim.responses.length - 1));
@@ -25,6 +25,7 @@ export function deleteContinuation(sim, responseIndex, partIndex) {
     const directions = getContinuationDirections(sim, responseIndex);
     const variants = getPartVariants(sim, responseIndex);
     parts.splice(partIndex - 1, 1);
+    if (sim.rpInputs?.[key]) sim.rpInputs[key].splice(partIndex - 1, 1);
     directions.splice(partIndex - 1, 1);
     variants.splice(partIndex - 1, 1);
     setContinuationDirections(sim, responseIndex, directions);
@@ -50,6 +51,7 @@ export function appendPartRevision(sim, responseIndex, partIndex, text) {
     const variants = JSON.parse(JSON.stringify(getPartVariants(sim, responseIndex)));
     const next = sim.responses.length;
     sim.responses.push(text);
+    if (sim.rpInputs?.[oldKey]) sim.rpInputs[String(next)] = structuredClone(sim.rpInputs[oldKey]);
     if (parts.length) {
         sim.continuations ||= {};
         sim.continuations[String(next)] = parts;

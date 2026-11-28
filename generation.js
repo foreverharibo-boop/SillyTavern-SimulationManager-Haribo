@@ -1,3 +1,4 @@
+import { RP_INSTRUCTION, responseTranscript, getRpInput, setRpInput, draftKey } from './rp-data.js';
 import { getSavedPrompts, updateSavedPrompts } from './prompt-storage.js';
 /**
  * 시뮬 생성 파이프라인: 전송/재생성/이어쓰기/통제광, 프롬프트 주입과 중단 제어.
@@ -131,7 +132,7 @@ export function enterSimGeneratingMode(activeBtnId) {
     S.simAborted = false;
     S.activeGenerationButton = activeBtnId;
     refreshSimGeneratingButtons();
-    for (const id of ['sim-continue', 'sim-continue-dir', 'sim-regenerate']) {
+    for (const id of ['sim-continue', 'sim-continue-dir', 'sim-regenerate', 'sim-rp-send']) {
         const b = document.getElementById(id);
         if (!b) continue;
         if (id === activeBtnId) {
@@ -155,7 +156,7 @@ export function exitSimGeneratingMode() {
         el.disabled = el.dataset.simDisabledWas === 'true';
         delete el.dataset.simDisabledWas;
     });
-    for (const id of ['sim-continue', 'sim-continue-dir', 'sim-regenerate']) {
+    for (const id of ['sim-continue', 'sim-continue-dir', 'sim-regenerate', 'sim-rp-send']) {
         const el = document.getElementById(id);
         if (!el) continue;
         delete el.dataset.simStop;
@@ -481,7 +482,7 @@ export async function handleRegenerateSimulation(sim) {
  * @param {object} [opts]
  * @param {boolean} [opts.regenerate=false] 마지막 이어쓰기 파트를 다시 뽑아 그 파트의 새 버전으로 추가
  */
-export async function handleContinueSimulation(sim, responseIdx, direction = '', { regenerate = false } = {}) {
+export async function handleContinueSimulation(sim, responseIdx, direction = '', { regenerate = false, rpInput = '' } = {}) {
     if (S.simGenerating || S.isTranslating || isGenerating()) return;
     const currentResponse = sim.responses[responseIdx];
     if (!currentResponse) {
@@ -492,7 +493,12 @@ export async function handleContinueSimulation(sim, responseIdx, direction = '',
     const key = String(responseIdx);
     const priorParts = sim.continuations?.[key] || [];
     if (regenerate && !priorParts.length) return;
-    const label = regenerate ? '파트 재생성' : '이어쓰기';
+    const oldRp = regenerate ? getRpInput(sim, responseIdx, priorParts.length) : null;
+    rpInput = String(oldRp?.text || rpInput || '').trim();
+    const isRp = !!rpInput;
+    const rpName = oldRp?.name || sim.userAlias || getContext().name1 || 'User';
+    const label = regenerate ? '파트 재생성' : isRp ? 'RP 답변' : '이어쓰기';
+    let appended = false;
 
     const continuePrompt = substituteParams(getEffectivePromptText(sim));
 
@@ -501,19 +507,18 @@ export async function handleContinueSimulation(sim, responseIdx, direction = '',
         ? substituteParams(applySwap(direction, !!sim.swapCharUser, !!sim.swapPronouns, getSimAliases(sim)))
         : '';
 
-    enterSimGeneratingMode(regenerate ? 'sim-regenerate' : direction ? 'sim-continue-dir' : 'sim-continue');
+    enterSimGeneratingMode(isRp && !regenerate ? 'sim-rp-send' : regenerate ? 'sim-regenerate' : direction ? 'sim-continue-dir' : 'sim-continue');
 
     try {
-        const fullResponse = regenerate
-            ? getFullResponseText({ responses: sim.responses, continuations: { [key]: priorParts.slice(0, -1) } }, responseIdx)
-            : getFullResponseText(sim, responseIdx);
+        const fullResponse = responseTranscript(sim, responseIdx, regenerate);
         // 이어쓰기: 지시문은 system, ghost/inject 본문은 "원래 요청 + 지금까지의 응답"
-        const continueDirective = direction ? SIM_CONTINUE_DIRECTED_INSTRUCTION : SIM_CONTINUE_INSTRUCTION;
+        const continueDirective = isRp ? substituteParams(RP_INSTRUCTION) : direction ? SIM_CONTINUE_DIRECTED_INSTRUCTION : SIM_CONTINUE_INSTRUCTION;
         let continueBody = `<original_request>\n${continuePrompt}\n</original_request>\n\n<response_so_far>\n${fullResponse}\n</response_so_far>`;
-        if (direction) continueBody += `\n\n<continuation_direction>\n${resolvedDirection}\n</continuation_direction>`;
+        if (isRp) continueBody += `\n\n<latest_user_turn name=${JSON.stringify(rpName)}>\n${substituteParams(rpInput)}\n</latest_user_turn>`;
+        if (direction && !isRp) continueBody += `\n\n<continuation_direction>\n${resolvedDirection}\n</continuation_direction>`;
         const rawResponse = await withGenerationPreset(sim.presetName, sim.togglePresetName, () =>
             withSimIntercept(
-                { kind: regenerate ? '파트 재생성' : direction ? 'OOC 이어쓰기' : '이어쓰기', position: sim.injectPosition },
+                { kind: regenerate ? '파트 재생성' : isRp ? 'RP 답변' : direction ? 'OOC 이어쓰기' : '이어쓰기', position: sim.injectPosition },
                 () => runSimGeneration(continueDirective, continueBody, sim.injectPosition))
         );
         // preset 전환 중 chat_metadata 가 바뀌었을 수 있으므로 live sim 재조회
@@ -521,16 +526,19 @@ export async function handleContinueSimulation(sim, responseIdx, direction = '',
         const target = (S.tempSim && S.tempSim.id === sim.id) ? S.tempSim : liveSims.find(s => s.id === sim.id) || sim;
         if (regenerate) appendContinuationRegeneration(target, responseIdx, rawResponse, direction);
         else appendContinuation(target, responseIdx, rawResponse, direction);
+        if (isRp) setRpInput(target, responseIdx, target.continuations[key].length, rpInput, rpName);
+        appended = true;
+        if (isRp && !regenerate) delete S.rpDrafts[draftKey(sim, responseIdx)];
 
         if (!S.tempSim || S.tempSim.id !== target.id) await saveSimulationsVerified();
 
-        toastr.success(regenerate ? '파트를 재생성했습니다.' : '응답이 이어쓰기되었습니다.', '시뮬 매니저');
+        toastr.success(regenerate ? '파트를 재생성했습니다.' : isRp ? 'RP 답변을 저장했습니다.' : '응답이 이어쓰기되었습니다.', '시뮬 매니저');
     } catch (err) {
         if (S.simAborted) {
             toastr.info(`${label}${regenerate ? "을" : "를"} 취소했습니다.`, '시뮬 매니저');
         } else {
             console.error(DEBUG_PREFIX, 'Continue failed:', err);
-            toastr.error(`${label}에 실패했습니다.`, '시뮬 매니저');
+            toastr.error(appended ? '답변은 화면에 남아 있지만 저장하지 못했습니다. 저장 재시도를 눌러 주세요.' : `${label}에 실패했습니다. 입력은 그대로 남아 있습니다.`, '시뮬 매니저');
         }
     } finally {
         exitSimGeneratingMode();

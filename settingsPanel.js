@@ -4,6 +4,7 @@
 import { extension_settings } from '../../../extensions.js';
 import { EXTENSION_NAME } from './constants.js';
 import { ensureSettings } from './config.js';
+import { getGlobalIndex } from './store.js';
 import { S } from './state.js';
 import { openPopup } from './popup.js';
 import { renderGlobalListView, rescanWithFeedback } from './views/global.js';
@@ -24,7 +25,7 @@ export function bindSettingsEvents() {
 
         ensureSettings();
         const s = extension_settings[EXTENSION_NAME];
-        const hasIndex = Object.keys(s.globalIndex).length > 0;
+        const hasIndex = Object.keys(getGlobalIndex()).length > 0;
 
         if (hasIndex && !s.globalIndexStale) {
             // 인덱스가 있으면 바로 표시 (본문은 방을 펼칠 때 읽는다)

@@ -1923,3 +1923,31 @@
     gap: 4px;
     margin-right: auto;
 }
+
+/* Character archive and independent RP input */
+.sim-avatar-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--SmartThemeBlurTintColor, #8882);
+}
+.sim-character-avatar { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sim-global-chat-name { min-width: 0; display: flex; align-items: center; gap: 12px; overflow-wrap: anywhere; }
+.sim-global-chat-name > span:last-child { min-width: 0; }
+.sim-character-id { display: block; opacity: .55; font-size: 10px; margin-top: 3px; }
+.sim-global-chat-count { white-space: nowrap; }
+.sim-global-chat-badge { display: flex; align-items: center; gap: 10px; }
+.sim-rp-composer { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--SmartThemeBorderColor, #8885); border-radius: 12px; }
+.sim-rp-composer label { font-weight: 600; }
+.sim-rp-composer p, .sim-readonly-note p { margin: 0; font-size: 12px; opacity: .7; }
+.sim-rp-composer textarea { box-sizing: border-box; width: 100%; min-height: 90px; resize: vertical; color: inherit; background: var(--SmartThemeBlurTintColor, #8881); border: 1px solid var(--SmartThemeBorderColor, #8885); border-radius: 8px; padding: 12px; font: inherit; }
+.sim-rp-composer button { align-self: flex-end; }
+.sim-rp-user { margin: 20px 0 12px; padding: 14px 16px; border-left: 3px solid var(--SmartThemeQuoteColor, #7c83ff); border-radius: 8px; background: var(--SmartThemeBlurTintColor, #8881); overflow-wrap: anywhere; }
+.sim-rp-user strong { display: block; font-size: 12px; margin-bottom: 6px; }
+.sim-rp-user > div { white-space: pre-wrap; }
