@@ -11,24 +11,22 @@
 - **모아보기 → RP:** 시뮬 상세의 `이 시뮬에서 RP 하기`로 해당 캐릭터를 열어 대화를 이어갑니다. 원래 카드가 삭제되었다면 기록은 읽을 수 있지만 그 카드로 생성할 수는 없습니다.
 - **재생성/실패 처리:** RP 답변을 재생성해도 사용자 입력은 한 번만 남습니다. 요청 실패 시 입력을 유지하고, 저장 실패 시 생성된 결과와 저장 재시도 버튼을 남깁니다. 생성 도중 채팅을 바꾸면 취소합니다.
 
-## 설치
+## 설치 — 원본을 보관하면서 포크 사용하기
 
-SillyTavern 확장 설치에서 다음 주소를 사용합니다.
+원본과 포크는 저장소 이름이 달라 서로 다른 폴더에 설치됩니다. 원본을 삭제할 필요가 없습니다.
+
+1. 원본 Simulation Manager를 비활성화하고 SillyTavern 화면을 새로고침합니다.
+2. 확장 설치에 아래 주소를 입력합니다.
+3. 확장 목록에서 **Simulation Manager · Haribo**를 활성화하고 새로고침합니다.
+4. 원본은 계속 비활성화한 상태로 둡니다. 두 버전을 동시에 켜지 마세요.
 
 ```text
-https://github.com/foreverharibo-boop/SillyTavern-SimulationManager
+https://github.com/foreverharibo-boop/SillyTavern-SimulationManager-Haribo
 ```
 
-원본 확장을 이미 설치했다면 **같은 폴더의 Git 원격 주소를 포크 주소로 변경한 다음 업데이트**하세요. 원본과 포크를 서로 다른 폴더에 동시에 설치하지 마세요. 같은 설정과 화면 ID를 사용합니다. 변경 전 원본의 전체 시뮬 백업을 내려받아 두면 복원에 사용할 수 있습니다.
+저장된 프롬프트와 설정은 기존 저장 키와 사용자 파일을 그대로 공유합니다. 두 확장의 모든 데이터가 독립적인 것은 아닙니다. 원본의 기존 시뮬 기록은 포크 첫 실행 시 가져오며, 포크에서 새로 생성하거나 편집한 시뮬은 포크 전용 저장소에 보관됩니다. 두 버전의 시뮬 기록을 서로 실시간 동기화하지 않습니다. 이전을 마친 원본 채팅에서 나중에 만든 시뮬도 자동으로 다시 가져오지 않으므로, 필요한 기록은 백업/가져오기를 사용하세요.
 
-원본을 기본 폴더에 설치했다면 SillyTavern 폴더에서:
-
-```sh
-git -C public/scripts/extensions/third-party/SillyTavern-SimulationManager remote set-url origin https://github.com/foreverharibo-boop/SillyTavern-SimulationManager.git
-git -C public/scripts/extensions/third-party/SillyTavern-SimulationManager pull --ff-only
-```
-
-설치 위치가 다르면 경로를 실제 폴더에 맞게 바꾸세요. 수정한 로컬 파일 때문에 업데이트가 거부되면 강제 초기화하지 말고 해당 파일을 먼저 보존하세요.
+이미 이전 안내대로 기존 설치의 Git 원격 주소를 포크로 바꿨다면 그 설치도 포크 코드입니다. 새 Haribo 폴더와 동시에 켜지 마세요. 이름 변경 전 GitHub 주소는 새 주소로 리디렉션되지만, 이후 설치에는 위의 새 주소를 사용하세요.
 
 ## 보관과 백업
 

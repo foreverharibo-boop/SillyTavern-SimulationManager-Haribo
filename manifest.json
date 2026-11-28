@@ -1,5 +1,5 @@
 {
-    "display_name": "Simulation Manager",
+    "display_name": "Simulation Manager · Haribo",
     "loading_order": 1000,
     "requires": [],
     "optional": [],
@@ -7,6 +7,6 @@
     "css": "style.css",
     "author": "keepsanity / foreverharibo-boop",
     "version": "2.0.0",
-    "homePage": "https://github.com/foreverharibo-boop/SillyTavern-SimulationManager",
+    "homePage": "https://github.com/foreverharibo-boop/SillyTavern-SimulationManager-Haribo",
     "auto_update": false
 }
