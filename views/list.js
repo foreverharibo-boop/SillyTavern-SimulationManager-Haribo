@@ -285,7 +285,6 @@ export function renderCreateView() {
                     <option value="name">이름순</option>
                 </select>
                 <button type="button" class="sim-btn sim-btn-sm" id="sim-random-prompt" title="저장된 프롬프트를 하나 뽑아 불러옵니다. 전송은 직접 눌러 주세요."><i class="fa-solid fa-dice" aria-hidden="true"></i> 랜덤 뽑기</button>
-                <button type="button" class="sim-btn sim-btn-sm" id="sim-manual-prompt">직접 입력</button>
                 </div>
                 <input type="hidden" id="sim-load-prompt" value="" />
                 <span class="sim-create-hint" id="sim-prompt-selection" role="status"></span>
@@ -421,14 +420,6 @@ export function renderCreateView() {
         settings.recentRandomPromptIds = [...settings.recentRandomPromptIds.filter(id => id !== prompt.id), prompt.id].slice(-5);
         saveSettingsDebounced();
         loadPrompt(prompt, true);
-    });
-    document.getElementById('sim-manual-prompt').addEventListener('click', () => {
-        selectedPrompt.value = '';
-        document.getElementById('sim-overwrite-hint').style.display = 'none';
-        selection.textContent = '직접 입력 중';
-        rebuildLoadPrompt();
-        selectedPrompt.dispatchEvent(new Event('change', { bubbles: true }));
-        document.getElementById('sim-prompt-input').focus();
     });
     const sortSelect = document.getElementById('sim-prompt-sort');
     sortSelect.value = extension_settings[EXTENSION_NAME].promptSortOrder || 'newest';
