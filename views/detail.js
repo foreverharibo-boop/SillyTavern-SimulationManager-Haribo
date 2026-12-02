@@ -139,7 +139,7 @@ export function renderDetailView() {
         <div class="sim-detail-prompt-header" id="sim-edit-settings-btn" style="cursor:pointer;">
             <div class="sim-detail-prompt-label" style="display:flex; align-items:center; gap:6px;">
                 <i class="fa-solid fa-chevron-right sim-settings-arrow" id="sim-settings-arrow"></i>
-                <span id="sim-detail-settings-summary">⚙ ${summaryParts.join(' / ')}</span>
+                <span id="sim-detail-settings-summary">${summaryParts.join(' · ')}</span>
             </div>
         </div>
         <div class="sim-detail-settings-edit" id="sim-detail-settings-edit" style="display:none; padding:8px 4px 4px; flex-direction:column; gap:8px;">
@@ -186,11 +186,11 @@ export function renderDetailView() {
             ${titleBlock}
         </div>
 
-        <div class="sim-detail-prompt-box">
+        <div class="sim-detail-prompt-box sim-detail-compact">
             ${promptBoxContent}
         </div>
 
-        <div class="sim-detail-prompt-box">
+        <div class="sim-detail-prompt-box sim-detail-compact">
             ${settingsBoxContent}
         </div>
 
@@ -210,7 +210,7 @@ export function renderDetailView() {
                 <button class="sim-btn-icon" id="sim-new-chat-btn" title="이 응답으로 새 챗 시작"><i class="fa-solid fa-comment-dots"></i> 새 챗</button>
                 <button class="sim-btn-icon" id="sim-insert-chat-btn" title="이 응답을 기존 챗에 삽입"><i class="fa-solid fa-file-import"></i> 기존 챗</button>
                 <button class="sim-btn-icon" id="sim-lorebook-btn" title="이 응답을 요약해 로어북 엔트리로"><i class="fa-solid fa-book"></i> 로어북</button>
-                ${responseCount > 1 ? `<button class="sim-btn-icon sim-btn-icon-danger" id="sim-delete-response" title="이 답변 삭제"><i class="fa-solid fa-xmark"></i> 삭제</button>` : ''}
+                ${responseCount > 1 ? `<button class="sim-btn-icon sim-btn-icon-danger" id="sim-delete-response" title="현재 답변과 이 답변에 이어진 RP·이어쓰기 삭제"><i class="fa-solid fa-xmark"></i> 답변 삭제</button>` : ''}
             </div>
             ` : ''}
             ${renderAnchorRow(sim, currentIdx, chat)}
@@ -228,7 +228,7 @@ export function renderDetailView() {
         footer.classList.remove('hidden');
         footer.innerHTML = `
         <div class="sim-detail-actions">
-            <button class="sim-btn sim-btn-sm sim-btn-danger" id="sim-delete-sim"><i class="fa-solid fa-trash"></i> 삭제</button>
+            <button class="sim-btn sim-btn-sm sim-btn-danger" id="sim-delete-sim" title="이 시뮬의 모든 답변과 RP·이어쓰기 삭제"><i class="fa-solid fa-trash"></i> 시뮬 삭제</button>
             ${S.unsavedChatKey === getCurrentChatKey() ? '<button class="sim-btn sim-btn-sm" id="sim-retry-save">저장 재시도</button>' : ''}
             ${responseCount > 0 ? `<button class="sim-btn sim-btn-sm" id="sim-continue"><i class="fa-solid fa-forward"></i> 이어쓰기</button>` : ''}
             ${responseCount > 0 ? `<button class="sim-btn sim-btn-sm" id="sim-continue-dir"><i class="fa-solid fa-signs-post"></i> OOC</button>` : ''}
@@ -355,7 +355,7 @@ export function renderDetailView() {
         if (bits.length) parts.push(`<span style="color:var(--SmartThemeQuoteColor, #7c83ff);">✓ 스왑: <b>${bits.join(' + ')}</b></span>`);
         const aliasLbl = getAliasSummary(sim);
         if (aliasLbl) parts.push(aliasLbl);
-        target.innerHTML = `⚙ ${parts.join(' / ')}`;
+        target.innerHTML = parts.join(' · ');
     };
 
     function fillDetailPresetOptions() {
@@ -617,7 +617,7 @@ export function renderDetailView() {
 
     document.getElementById('sim-delete-sim')?.addEventListener('click', () => {
         if (S.simGenerating || S.isTranslating) return;
-        if (confirm('이 시뮬레이션을 삭제하시겠습니까?')) {
+        if (confirm('이 시뮬레이션 전체를 삭제하시겠습니까?\n모든 답변과 여기에 이어진 RP·이어쓰기가 함께 삭제됩니다.')) {
             const idx = sims.findIndex(s => s.id === sim.id);
             if (idx !== -1) {
                 sims.splice(idx, 1);
@@ -628,7 +628,7 @@ export function renderDetailView() {
     });
 
     document.getElementById('sim-delete-response')?.addEventListener('click', () => {
-        if (confirm('현재 보고 있는 답변을 삭제하시겠습니까?')) {
+        if (confirm('현재 보고 있는 답변과 이 답변에 이어진 RP·이어쓰기를 삭제하시겠습니까?\n다른 답변은 유지됩니다.')) {
             deleteResponse(sim, sim.currentIndex);
             saveSimulations();
             renderDetailView();

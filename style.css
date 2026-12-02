@@ -470,6 +470,62 @@
     line-height: 1.5;
 }
 
+/* Compact request/settings rows in the editable simulation detail view. */
+.sim-detail-view:has(.sim-detail-compact) {
+    gap: 8px;
+}
+
+.sim-detail-compact {
+    padding: 6px 9px;
+    border-radius: 6px;
+}
+
+.sim-detail-compact .sim-detail-prompt-header {
+    min-height: 20px;
+    margin-bottom: 0;
+    gap: 6px;
+}
+
+.sim-detail-compact .sim-detail-prompt-label {
+    min-width: 0;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.4;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.sim-detail-compact .sim-detail-prompt-label b {
+    font-weight: 500;
+}
+
+.sim-detail-compact .sim-settings-arrow {
+    flex-shrink: 0;
+}
+
+#sim-detail-settings-summary {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.sim-detail-compact .sim-prompt-toggle[open] > summary {
+    margin-bottom: 6px;
+}
+
+.sim-detail-compact #sim-edit-prompt-btn {
+    padding: 3px 6px;
+    font-size: 10px;
+}
+
+.sim-detail-view:has(.sim-detail-compact) .sim-response-actions-row {
+    gap: 4px;
+}
+
+.sim-detail-view:has(.sim-detail-compact) .sim-response-actions-row .sim-btn-icon {
+    padding: 4px 6px;
+    font-size: 10px;
+}
+
 /* ---- Edit Prompt ---- */
 .sim-edit-prompt-textarea {
     width: 100%;
