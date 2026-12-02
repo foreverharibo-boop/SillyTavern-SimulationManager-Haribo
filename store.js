@@ -108,7 +108,32 @@ export function getGlobalIndex() {
     }
     return index;
 }
-export async function loadSimsForChat(key) { return archive.owners[key]?.simulations || []; }
+export function getArchivedSimulations(key) { return archive?.owners[key]?.simulations || []; }
+export async function loadSimsForChat(key) { return getArchivedSimulations(key); }
+
+const favoriteWrites = new Map();
+let favoriteQueue = Promise.resolve();
+export async function setSimulationFavorite(ownerKey, simId, favorite) {
+    const key = JSON.stringify([ownerKey, simId]);
+    if (favoriteWrites.has(key)) return favoriteWrites.get(key);
+    const pending = favoriteQueue.then(async () => {
+        const sim = getArchivedSimulations(ownerKey).find(item => item.id === simId);
+        if (!sim) throw new Error('찜할 시뮬레이션을 찾지 못했습니다. 목록을 다시 열어 주세요.');
+        const hadFavorite = Object.hasOwn(sim, 'favorite');
+        const before = sim.favorite;
+        sim.favorite = !!favorite;
+        try {
+            await persistArchive();
+        } catch (error) {
+            if (hadFavorite) sim.favorite = before;
+            else delete sim.favorite;
+            throw error;
+        }
+    }).finally(() => favoriteWrites.delete(key));
+    favoriteQueue = pending.catch(() => {});
+    favoriteWrites.set(key, pending);
+    return pending;
+}
 
 export function scanAllChatsForSimulations() {
     if (!scanning) scanning = scanLegacyChats().finally(() => { scanning = null; });

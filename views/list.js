@@ -1,4 +1,6 @@
 import { getSavedPrompts } from '../prompt-storage.js';
+import { filterSavedPrompts, pickRandomPrompt } from '../browse.js';
+import { simulationBrowseHTML, bindSimulationBrowser } from './browse.js';
 /**
  * 목록 뷰 + 새 시뮬 작성 뷰.
  */
@@ -28,6 +30,7 @@ import {
     getSimulations,
     saveSimulations,
     getCurrentChatKey,
+    getCurrentOwnerKey,
     getCurrentChatDisplayName,
     exportCurrentChatBackup,
     readBackupFile,
@@ -48,6 +51,9 @@ export function renderListView() {
     if (!container) return;
     maybeResetContentScroll('list');
 
+    const ownerKey = getCurrentOwnerKey();
+    const filter = S.simulationFilters[ownerKey] ||= { query: '', favoritesOnly: false };
+    const entries = [];
     let html = `<div class="sim-list-view">`;
     html += `
     <div class="sim-list-toolbar">
@@ -63,32 +69,19 @@ export function renderListView() {
         </div>
     </div>`;
 
-    if (sims.length === 0) {
-        html += `<div class="sim-empty"><i class="fa-solid fa-flask" style="font-size:32px; margin-bottom:12px; opacity:0.3;"></i><br>아직 시뮬레이션이 없습니다.<br>위 버튼을 눌러 새로 만들어보세요.</div>`;
-    } else {
-        ensureSettings();
-        const savedPrompts = getSavedPrompts();
-        let needsSave = false;
-        const sorted = [...sims].reverse();
-        for (const sim of sorted) {
-            const responseCount = sim.responses ? sim.responses.length : 0;
-            const date = new Date(sim.createdAt).toLocaleString();
-            const found = savedPrompts.find(p => p.content === sim.promptText);
-            if (found && sim.promptName !== found.name) {
-                sim.promptName = found.name; needsSave = true;
-            }
-            const displayName = getSimDisplayTitle(sim);
-            html += `
-            <div class="sim-item" data-sim-id="${sim.id}">
-                <div class="sim-item-prompt">${escapeHtml(displayName)}</div>
-                <div class="sim-item-meta">
-                    <span>${date}</span>
-                    <span>답변 ${responseCount}개</span>
-                </div>
-            </div>`;
+    ensureSettings();
+    const savedPrompts = getSavedPrompts();
+    let needsSave = false;
+    for (const sim of [...sims].reverse()) {
+        const found = savedPrompts.find(p => p.content === sim.promptText);
+        if (found && sim.promptName !== found.name) {
+            sim.promptName = found.name;
+            needsSave = true;
         }
-        if (needsSave) saveSimulations();
+        entries.push({ sim, title: getSimDisplayTitle(sim), ownerKey });
     }
+    if (needsSave) saveSimulations();
+    html += simulationBrowseHTML('sim-list', filter);
     html += `</div>`;
     container.innerHTML = html;
 
@@ -104,14 +97,15 @@ export function renderListView() {
         renderCreateView();
     });
 
-    container.querySelectorAll('.sim-item').forEach(el => {
-        el.addEventListener('click', () => {
-            S.currentSimId = el.dataset.simId;
+    bindSimulationBrowser({ container, prefix: 'sim-list', entries, state: filter,
+        emptyMessage: '아직 시뮬레이션이 없습니다. 위 버튼을 눌러 새로 만들어보세요.',
+        onOpen: ({ sim }) => {
+            S.currentSimId = sim.id;
             S.currentView = 'detail';
             S.isEditingPrompt = false;
             S.isEditingTitle = false;
             renderDetailView();
-        });
+        },
     });
 }
 
@@ -224,31 +218,6 @@ async function handleDeleteAllRoom() {
     if (S.currentView === 'list') renderListView();
 }
 
-/**
- * '저장된 프롬프트 불러오기' 드롭다운 옵션 HTML 생성.
- * 검색어로 필터 + 설정된 정렬(최신/오래된/이름) 적용.
- */
-export function buildLoadPromptOptions(query = '') {
-    ensureSettings();
-    const s = extension_settings[EXTENSION_NAME];
-    const q = (query || '').toLowerCase().trim();
-    let list = getSavedPrompts().filter(p => !q || p.name.toLowerCase().includes(q) || p.content.toLowerCase().includes(q));
-
-    const order = s.promptSortOrder || 'newest';
-    if (order === 'newest') {
-        list = list.slice().reverse();          // 배열 순서 = 저장순 → 뒤집으면 최신순
-    } else if (order === 'name') {
-        list = list.slice().sort((a, b) => a.name.localeCompare(b.name, 'ko'));
-    }
-    // 'oldest' = 원래 배열 순서 그대로
-
-    let options = `<option value="">-- 직접 입력 --</option>`;
-    for (const p of list) {
-        options += `<option value="${p.id}">${escapeHtml(p.name)}</option>`;
-    }
-    return options;
-}
-
 export function renderCreateView() {
     const container = document.getElementById('sim-content');
     if (!container) return;
@@ -257,8 +226,6 @@ export function renderCreateView() {
 
     ensureSettings();
     const savedPrompts = getSavedPrompts();
-
-    const selectOptions = buildLoadPromptOptions();
 
     // 프리셋 셀렉트 옵션 (현재 프리셋이 기본 선택)
     const currentPresetName = getCurrentPresetName();
@@ -310,14 +277,18 @@ export function renderCreateView() {
             </summary>
             <div class="sim-drawer-body">
                 <input type="text" class="sim-prompt-search" id="sim-prompt-search" placeholder="프롬프트 검색 (제목/내용)" />
-                <select class="sim-saved-prompts-select sim-prompt-sort" id="sim-prompt-sort">
+                <div id="sim-prompt-results" class="sim-prompt-results" aria-live="polite"></div>
+                <div class="sim-prompt-tools">
+                <select class="sim-saved-prompts-select sim-prompt-sort" id="sim-prompt-sort" aria-label="프롬프트 정렬">
                     <option value="newest">최신순</option>
                     <option value="oldest">오래된순</option>
                     <option value="name">이름순</option>
                 </select>
-                <select class="sim-saved-prompts-select" id="sim-load-prompt">
-                    ${selectOptions}
-                </select>
+                <button type="button" class="sim-btn sim-btn-sm" id="sim-random-prompt" title="저장된 프롬프트를 하나 뽑아 불러옵니다. 전송은 직접 눌러 주세요."><i class="fa-solid fa-dice" aria-hidden="true"></i> 랜덤 뽑기</button>
+                <button type="button" class="sim-btn sim-btn-sm" id="sim-manual-prompt">직접 입력</button>
+                </div>
+                <input type="hidden" id="sim-load-prompt" value="" />
+                <span class="sim-create-hint" id="sim-prompt-selection" role="status"></span>
                 <span class="sim-create-hint" id="sim-overwrite-hint" style="display:none;">제목이나 내용을 수정하면 새 프롬프트로 저장됩니다.</span>
             </div>
         </details>
@@ -415,38 +386,56 @@ export function renderCreateView() {
     document.getElementById('sim-back-to-list')?.addEventListener('click', goToList);
     document.getElementById('sim-cancel-create')?.addEventListener('click', goToList);
 
+    const results = document.getElementById('sim-prompt-results');
+    const selectedPrompt = document.getElementById('sim-load-prompt');
+    const selection = document.getElementById('sim-prompt-selection');
     const rebuildLoadPrompt = () => {
-        const select = document.getElementById('sim-load-prompt');
-        if (!select) return;
         const query = document.getElementById('sim-prompt-search')?.value || '';
-        select.innerHTML = buildLoadPromptOptions(query);
+        const prompts = filterSavedPrompts(getSavedPrompts(), query, extension_settings[EXTENSION_NAME].promptSortOrder);
+        results.innerHTML = prompts.length ? prompts.map(p => `
+            <button type="button" class="sim-prompt-result" data-prompt-id="${escapeHtml(p.id)}" aria-pressed="${p.id === selectedPrompt.value}">
+                <span class="sim-prompt-result-name">${escapeHtml(p.name)}</span>
+                <span class="sim-prompt-result-preview">${escapeHtml(p.content.replace(/\s+/g, ' ').slice(0, 100))}</span>
+            </button>`).join('') : `<div class="sim-prompt-empty">${query.trim() ? '검색 결과가 없습니다.' : '저장된 프롬프트가 없습니다.'}</div>`;
+        document.getElementById('sim-random-prompt').disabled = !getSavedPrompts().some(p => p.content.trim());
     };
-
-    document.getElementById('sim-prompt-search')?.addEventListener('input', rebuildLoadPrompt);
-
+    const loadPrompt = (prompt, random = false) => {
+        selectedPrompt.value = prompt.id;
+        document.getElementById('sim-prompt-input').value = prompt.content;
+        document.getElementById('sim-title-input').value = prompt.name;
+        document.getElementById('sim-overwrite-hint').style.display = '';
+        selection.textContent = `${random ? '랜덤 선택' : '불러옴'}: ${prompt.name}`;
+        rebuildLoadPrompt();
+        selectedPrompt.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    document.getElementById('sim-prompt-search').addEventListener('input', rebuildLoadPrompt);
+    results.addEventListener('click', event => {
+        const button = event.target.closest('[data-prompt-id]');
+        const prompt = button && getSavedPrompts().find(p => p.id === button.dataset.promptId);
+        if (prompt) loadPrompt(prompt);
+    });
+    document.getElementById('sim-random-prompt').addEventListener('click', () => {
+        const settings = extension_settings[EXTENSION_NAME];
+        const prompt = pickRandomPrompt(getSavedPrompts(), settings.recentRandomPromptIds);
+        if (!prompt) return;
+        settings.recentRandomPromptIds = [...settings.recentRandomPromptIds.filter(id => id !== prompt.id), prompt.id].slice(-5);
+        saveSettingsDebounced();
+        loadPrompt(prompt, true);
+    });
+    document.getElementById('sim-manual-prompt').addEventListener('click', () => {
+        selectedPrompt.value = '';
+        document.getElementById('sim-overwrite-hint').style.display = 'none';
+        selection.textContent = '직접 입력 중';
+        rebuildLoadPrompt();
+        selectedPrompt.dispatchEvent(new Event('change', { bubbles: true }));
+        document.getElementById('sim-prompt-input').focus();
+    });
     const sortSelect = document.getElementById('sim-prompt-sort');
-    if (sortSelect) {
-        sortSelect.value = extension_settings[EXTENSION_NAME].promptSortOrder || 'newest';
-        sortSelect.addEventListener('change', () => {
-            extension_settings[EXTENSION_NAME].promptSortOrder = PROMPT_SORT_ORDERS.includes(sortSelect.value) ? sortSelect.value : 'newest';
-            saveSettingsDebounced();
-            rebuildLoadPrompt();
-        });
-    }
-
-    document.getElementById('sim-load-prompt')?.addEventListener('change', (e) => {
-        const promptId = e.target.value;
-        const hint = document.getElementById('sim-overwrite-hint');
-        if (!promptId) {
-            if (hint) hint.style.display = 'none';
-            return;
-        }
-        const found = savedPrompts.find(p => p.id === promptId);
-        if (found) {
-            document.getElementById('sim-prompt-input').value = found.content;
-            document.getElementById('sim-title-input').value = found.name;
-            if (hint) hint.style.display = '';
-        }
+    sortSelect.value = extension_settings[EXTENSION_NAME].promptSortOrder || 'newest';
+    sortSelect.addEventListener('change', () => {
+        extension_settings[EXTENSION_NAME].promptSortOrder = PROMPT_SORT_ORDERS.includes(sortSelect.value) ? sortSelect.value : 'newest';
+        saveSettingsDebounced();
+        rebuildLoadPrompt();
     });
 
     document.getElementById('sim-send-btn')?.addEventListener('click', handleSendSimulation);
@@ -506,8 +495,10 @@ export function renderCreateView() {
 
         // 불러온 프롬프트 선택 상태 (목록에 남아 있을 때만)
         const loadSelect = document.getElementById('sim-load-prompt');
-        if (loadSelect && d.loadedPromptId && loadSelect.querySelector(`option[value="${d.loadedPromptId}"]`)) {
+        if (loadSelect && d.loadedPromptId && savedPrompts.some(p => p.id === d.loadedPromptId)) {
             loadSelect.value = d.loadedPromptId;
+            document.getElementById('sim-overwrite-hint').style.display = '';
+            selection.textContent = `불러옴: ${savedPrompts.find(p => p.id === d.loadedPromptId).name}`;
         }
         if (d.multiSendKeys) {
             S.multiSendSelKeys = new Set(d.multiSendKeys);
@@ -530,4 +521,5 @@ export function renderCreateView() {
     const form = container.querySelector('.sim-create-view');
     form.addEventListener('input', saveDraft);
     form.addEventListener('change', saveDraft);
+    rebuildLoadPrompt();
 }

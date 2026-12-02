@@ -39,6 +39,7 @@ const defaultSettings = {
     displayIcon: 'fa-flask',
     // 저장된 프롬프트 불러오기 정렬 ('newest' | 'oldest' | 'name')
     promptSortOrder: 'newest',
+    recentRandomPromptIds: [],
     // 전송 전 프롬프트 확인(인터셉트) — 켜면 생성 직전 최종 프롬프트를 보여주고 전송/취소를 묻는다
     promptIntercept: false,
     // 로어북 엔트리 생성 — 팝업이 미리 채워질 기본값들
@@ -84,6 +85,8 @@ export function ensureSettings() {
     if (typeof s.displayName !== 'string' || s.displayName.trim() === '') s.displayName = '시뮬레이션';
     if (typeof s.displayIcon !== 'string' || s.displayIcon.trim() === '') s.displayIcon = 'fa-flask';
     if (!PROMPT_SORT_ORDERS.includes(s.promptSortOrder)) s.promptSortOrder = 'newest';
+    if (!Array.isArray(s.recentRandomPromptIds)) s.recentRandomPromptIds = [];
+    s.recentRandomPromptIds = [...new Set(s.recentRandomPromptIds.filter(id => typeof id === 'string'))].slice(-5);
     if (typeof s.promptIntercept !== 'boolean') s.promptIntercept = false;
     if (typeof s.loreSummaryPrompt !== 'string') s.loreSummaryPrompt = '';
     if (typeof s.loreProfileId !== 'string') s.loreProfileId = '';

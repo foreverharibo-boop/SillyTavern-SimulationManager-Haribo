@@ -3,6 +3,7 @@ import { getCurrentOwnerKey } from '../store.js';
 import { switchToTargetChat } from '../multiSend.js';
 import { openPopupToSim } from '../popup.js';
 import { getSavedPrompts } from '../prompt-storage.js';
+import { simulationBrowseHTML, bindSimulationBrowser } from './browse.js';
 /**
  * 모아보기: 캐릭터 목록 → 캐릭터별 시뮬 목록 → 시뮬 상세.
  *
@@ -18,6 +19,7 @@ import { S } from '../state.js';
 import {
     getSimDisplayTitle,
     getGlobalIndex,
+    getArchivedSimulations,
     loadSimsForChat,
     scanAllChatsForSimulations,
     exportSimBackup,
@@ -29,6 +31,16 @@ import {
     renderResponseParts,
     renderAnchorRow,
 } from './detail.js';
+
+
+function simulationEntries(key, sims, ownerName = '') {
+    const prompts = getSavedPrompts();
+    return [...sims].reverse().map(sim => {
+        const found = prompts.find(p => p.content === sim.promptText);
+        return { sim, ownerKey: key, ownerName, itemClass: 'sim-global-item',
+            title: getSimDisplayTitle(found && !sim.customTitle ? { ...sim, promptName: found.name } : sim) };
+    });
+}
 
 
 function avatarMarkup(entry) {
@@ -139,6 +151,8 @@ export function renderGlobalListView() {
         </span>
     </div>`;
 
+    html += simulationBrowseHTML('sim-global', S.globalSimulationFilter, '전체 검색 (캐릭터·제목·요청·답변·RP)');
+    html += '<div class="sim-global-owners" id="sim-global-owners">';
     if (chatKeys.length === 0) {
         html += `<div class="sim-empty"><i class="fa-solid fa-inbox" style="font-size:32px; margin-bottom:12px; opacity:0.3;"></i><br>저장된 시뮬레이션이 없습니다.</div>`;
     } else {
@@ -156,9 +170,24 @@ export function renderGlobalListView() {
             </div>`;
         }
     }
-    html += `</div>`;
+    html += `</div></div>`;
     container.innerHTML = html;
     bindAvatarFallback(container);
+    const entries = chatKeys.flatMap(key => simulationEntries(key, getArchivedSimulations(key), index[key].chatName));
+    entries.sort((a, b) => (b.sim.createdAt || 0) - (a.sim.createdAt || 0));
+    bindSimulationBrowser({ container, prefix: 'sim-global', entries, state: S.globalSimulationFilter, showAll: false,
+        onFilter: active => { document.getElementById('sim-global-owners').hidden = active; },
+        onOpen: ({ sim, ownerKey }) => {
+            S.globalViewChatKey = ownerKey;
+            S.globalViewSimId = sim.id;
+            S.globalViewSimIndex = 0;
+            viewSims = getArchivedSimulations(ownerKey);
+            viewSimsKey = ownerKey;
+            S.currentView = 'globalDetail';
+            renderGlobalDetailView();
+        },
+    });
+
 
     const footer = document.getElementById('sim-footer');
     if (footer) { footer.innerHTML = ''; footer.classList.add('hidden'); }
@@ -242,27 +271,8 @@ export async function renderGlobalSimListView() {
         ${avatarMarkup(entry)} ${escapeHtml(entry.chatName || chatKey)}
     </div>`;
 
-    const sorted = [...viewSims].reverse();
-    if (sorted.length === 0) {
-        html += `<div class="sim-empty">시뮬레이션을 불러오지 못했습니다.<br>새로고침으로 다시 스캔해 주세요.</div>`;
-    } else {
-        ensureSettings();
-        const savedPrompts = getSavedPrompts();
-        for (const sim of sorted) {
-            const responseCount = sim.responses ? sim.responses.length : 0;
-            const date = new Date(sim.createdAt).toLocaleString();
-            const found = savedPrompts.find(p => p.content === sim.promptText);
-            const displayName = getSimDisplayTitle(found && !sim.customTitle ? { ...sim, promptName: found.name } : sim);
-            html += `
-                <div class="sim-item sim-global-item" data-sim-id="${escapeHtml(sim.id)}">
-                    <div class="sim-item-prompt">${escapeHtml(displayName)}</div>
-                    <div class="sim-item-meta">
-                        <span>${date}</span>
-                        <span>답변 ${responseCount}개</span>
-                    </div>
-                </div>`;
-        }
-    }
+    const filter = S.simulationFilters[chatKey] ||= { query: '', favoritesOnly: false };
+    html += simulationBrowseHTML('sim-global-character', filter);
     html += `</div>`;
     container.innerHTML = html;
     bindAvatarFallback(container);
@@ -276,14 +286,13 @@ export async function renderGlobalSimListView() {
         renderGlobalListView();
     });
 
-    // 시뮬 클릭 → 글로벌 디테일
-    container.querySelectorAll('.sim-global-item').forEach(el => {
-        el.addEventListener('click', () => {
-            S.globalViewSimId = el.dataset.simId;
+    bindSimulationBrowser({ container, prefix: 'sim-global-character', entries: simulationEntries(chatKey, viewSims), state: filter,
+        onOpen: ({ sim }) => {
+            S.globalViewSimId = sim.id;
             S.globalViewSimIndex = 0;
             S.currentView = 'globalDetail';
             renderGlobalDetailView();
-        });
+        },
     });
 }
 

@@ -13,6 +13,9 @@ export const S = {
     /** 'list' | 'create' | 'detail' | 'globalList' | 'globalSimList' | 'globalDetail' */
     currentView: 'list',
     currentSimId: null,
+    /** Search/favorite filters belong to each character; global search is separate. */
+    simulationFilters: {},
+    globalSimulationFilter: { query: '', favoritesOnly: false },
     /** 저장 안 하기 모드의 임시 sim */
     tempSim: null,
     isEditingPrompt: false,
