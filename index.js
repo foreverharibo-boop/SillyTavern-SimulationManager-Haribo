@@ -1,5 +1,6 @@
 import { initPromptStorage, reportPromptStorageError } from './prompt-storage.js';
 import { initCustomPresetStorage } from './preset.js';
+import { normalizeOutputLanguage } from './output-language.js';
 /**
  * SillyTavern - Simulation Manager
  *
@@ -94,6 +95,11 @@ import {
 
     // 1. 팝업 추가
     document.body.insertAdjacentHTML('beforeend', buildPopupHTML());
+
+    document.getElementById('sim-output-language')?.addEventListener('change', (event) => {
+        extension_settings[EXTENSION_NAME].outputLanguage = normalizeOutputLanguage(event.target.value);
+        saveSettingsDebounced();
+    });
 
     document.getElementById('sim-close')?.addEventListener('click', closePopup);
     document.getElementById('sim-manager-popup')?.addEventListener('click', (e) => {

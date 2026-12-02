@@ -2,9 +2,11 @@
  * 팝업/설정 패널/지팡이 버튼의 정적 HTML 빌더와 브랜딩 반영.
  */
 import { escapeHtml } from './utils.js';
+import { OUTPUT_LANGUAGES } from './output-language.js';
 import {
     getDisplayName,
     getDisplayIcon,
+    getOutputLanguage,
 } from './config.js';
 
 export function buildPopupHTML() {
@@ -14,6 +16,12 @@ export function buildPopupHTML() {
             <div class="sim-header">
                 <h3><i class="fa-solid ${getDisplayIcon()}"></i> ${escapeHtml(getDisplayName())}</h3>
                 <div class="sim-header-actions">
+                    <label class="sim-output-language" title="시뮬·RP·이어쓰기의 출력 언어만 지정합니다. 마지막 선택을 기억합니다.">
+                        <span>출력</span>
+                        <select id="sim-output-language" aria-label="시뮬레이션 출력 언어">
+                            ${Object.entries(OUTPUT_LANGUAGES).map(([value, label]) => `<option value="${value}"${value === getOutputLanguage() ? ' selected' : ''}>${label}</option>`).join('')}
+                        </select>
+                    </label>
                     <button class="sim-close-btn" id="sim-close"><i class="fa-solid fa-xmark"></i></button>
                 </div>
             </div>

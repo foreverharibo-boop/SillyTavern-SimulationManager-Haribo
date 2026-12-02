@@ -218,12 +218,6 @@ export function renderDetailView() {
                 ${responseCount === 0 ? '아직 응답이 없습니다...' : renderResponseParts(sim, currentIdx, S.editingPartIdx, false)}
             </div>
         </div>
-        ${responseCount > 0 ? `<div class="sim-rp-composer">
-            <label for="sim-rp-input"><i class="fa-solid fa-comments"></i> 시뮬 안에서 RP</label>
-            <p>내 대사와 행동을 입력하면 이 장면에서 대화가 이어집니다. 본편 채팅에는 추가되지 않습니다.</p>
-            <textarea id="sim-rp-input" rows="3" placeholder='"그럼 나랑 같이 갈래?" *그의 소매를 살짝 잡았다.*'>${escapeHtml(S.rpDrafts[draftKey(sim, currentIdx)] || '')}</textarea>
-            <button class="sim-btn sim-btn-primary" id="sim-rp-send"><i class="fa-solid fa-paper-plane"></i> RP 보내기</button>
-        </div>` : ''}
     </div>`;
 
     container.innerHTML = html;
@@ -239,7 +233,11 @@ export function renderDetailView() {
             ${responseCount > 0 ? `<button class="sim-btn sim-btn-sm" id="sim-continue"><i class="fa-solid fa-forward"></i> 이어쓰기</button>` : ''}
             ${responseCount > 0 ? `<button class="sim-btn sim-btn-sm" id="sim-continue-dir"><i class="fa-solid fa-signs-post"></i> OOC</button>` : ''}
             <button class="sim-btn sim-btn-sm sim-btn-primary" id="sim-regenerate"><i class="fa-solid fa-rotate-right"></i> 재생성</button>
-        </div>`;
+        </div>
+        ${responseCount > 0 ? `<div class="sim-rp-composer">
+            <textarea id="sim-rp-input" rows="1" aria-label="시뮬 안에서 RP" title="이 시뮬 안에서만 대화합니다. Ctrl/Cmd+Enter로 전송" placeholder="시뮬 안에서 RP · 대사나 행동 입력">${escapeHtml(S.rpDrafts[draftKey(sim, currentIdx)] || '')}</textarea>
+            <button class="sim-btn sim-btn-sm sim-btn-primary" id="sim-rp-send" title="시뮬 안에서 RP 보내기"><i class="fa-solid fa-paper-plane"></i> 보내기</button>
+        </div>` : ''}`;
     }
 
     // 이벤트 바인딩
@@ -579,7 +577,16 @@ export function renderDetailView() {
     });
 
     const rpInput = document.getElementById('sim-rp-input');
-    rpInput?.addEventListener('input', () => { S.rpDrafts[draftKey(sim, currentIdx)] = rpInput.value; });
+    const resizeRpInput = () => {
+        if (!rpInput) return;
+        rpInput.style.height = 'auto';
+        rpInput.style.height = `${Math.min(rpInput.scrollHeight + 2, 96)}px`;
+    };
+    resizeRpInput();
+    rpInput?.addEventListener('input', () => {
+        S.rpDrafts[draftKey(sim, currentIdx)] = rpInput.value;
+        resizeRpInput();
+    });
     document.getElementById('sim-rp-send')?.addEventListener('click', (event) => {
         if (event.currentTarget.dataset.simStop === '1') { stopSimGeneration(); return; }
         const text = rpInput?.value.trim();

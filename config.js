@@ -13,8 +13,10 @@ import {
     LORE_DEFAULT_DEPTH,
 } from './constants.js';
 import { normalizeSimPosition } from './utils.js';
+import { normalizeOutputLanguage } from './output-language.js';
 
 const defaultSettings = {
+    outputLanguage: 'default',
     notificationsEnabled: true,
     // 모아보기 인덱스: { chatKey: { chatName, count, lastAt, avatar?, chName?, fileName?, groupId?, groupChatId? } }
     // 다시 읽어올 때 쓰는 건 캐릭터 채팅이면 avatar+chName+fileName, 그룹이면 groupChatId.
@@ -62,6 +64,7 @@ export function ensureSettings() {
         extension_settings[EXTENSION_NAME] = structuredClone(defaultSettings);
     }
     const s = extension_settings[EXTENSION_NAME];
+    s.outputLanguage = normalizeOutputLanguage(s.outputLanguage);
     if (typeof s.notificationsEnabled !== 'boolean') s.notificationsEnabled = true;
     if (!s.globalIndex || typeof s.globalIndex !== 'object') s.globalIndex = {};
     if (typeof s.globalIndexStale !== 'boolean') s.globalIndexStale = false;
@@ -123,4 +126,9 @@ export function getDisplayIcon() {
 export function getDefaultInjectPosition() {
     ensureSettings();
     return normalizeSimPosition(extension_settings[EXTENSION_NAME].defaultInjectPosition);
+}
+
+export function getOutputLanguage() {
+    ensureSettings();
+    return extension_settings[EXTENSION_NAME].outputLanguage;
 }

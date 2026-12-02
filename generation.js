@@ -40,7 +40,8 @@ import {
     normalizePromptText,
     getFullResponseText,
 } from './utils.js';
-import { ensureSettings } from './config.js';
+import { ensureSettings, getOutputLanguage } from './config.js';
+import { buildOutputLanguageInstruction, SIM_LANGUAGE_KEY } from './output-language.js';
 import { withSimulationPreset as applySimulationPreset } from './preset.js';
 import { appendPartRevision, appendContinuation, appendContinuationRegeneration, makeChatAnchor, setResponseAnchor } from './responseData.js';
 import { withPromptIntercept } from './promptPreview.js';
@@ -614,6 +615,7 @@ export function clearSimOocInChat() {
  */
 export async function runSimGeneration(directive, ooc, position = SIM_POSITIONS.DEPTH_0) {
     position = normalizeSimPosition(position);
+    const languageInstruction = buildOutputLanguageInstruction(getOutputLanguage());
     let quietPromptArg = '';
     // 프롬프트가 조립되면 임시 메시지는 더 필요 없다. 확인창이 뜨기 전에 먼저 뺀다.
     const promptReadyEvent = main_api === 'openai'
@@ -624,6 +626,10 @@ export async function runSimGeneration(directive, ooc, position = SIM_POSITIONS.
     await purgeLeakedSimGhosts().catch(e => console.error(DEBUG_PREFIX, 'ghost cleanup failed:', e));
 
     try {
+        if (languageInstruction) {
+            // Late system instruction plus a final reminder, independent of OOC placement.
+            setExtensionPrompt(SIM_LANGUAGE_KEY, languageInstruction, extension_prompt_types.IN_CHAT, 0, false, extension_prompt_roles.SYSTEM);
+        }
         switch (position) {
             case SIM_POSITIONS.TEMP_MESSAGE:
                 setSimDirectiveSystem(directive);
@@ -654,12 +660,14 @@ export async function runSimGeneration(directive, ooc, position = SIM_POSITIONS.
                 quietPromptArg = `${directive}\n\n${ooc}`;
                 break;
         }
+        if (languageInstruction) quietPromptArg = [quietPromptArg, languageInstruction].filter(Boolean).join('\n\n');
         return await generateQuietPrompt({ quietPrompt: quietPromptArg, quietToLoud: true });
     } finally {
         eventSource.removeListener(promptReadyEvent, onPromptReady);
         removeActiveGhost();
         clearSimDirectiveSystem();
         clearSimOocInChat();
+        setExtensionPrompt(SIM_LANGUAGE_KEY, '', extension_prompt_types.IN_CHAT, 0, false, extension_prompt_roles.SYSTEM);
         // 생성 중 채팅방을 옮겼다면 그 채팅의 잔류분은 아직 안 치워졌다.
         purgeLeakedSimGhosts().catch(e => console.error(DEBUG_PREFIX, 'ghost cleanup failed:', e));
     }
@@ -773,7 +781,7 @@ You are an editor. Rewrite ONLY the original_message above based on the feedback
             const rawResponse = await withGenerationPreset(sim.presetName, sim.togglePresetName, () =>
                 withSimIntercept(
                     { kind: '통제광 (파트 수정)', position: SIM_POSITIONS.BOTTOM },
-                    () => generateQuietPrompt({ quietPrompt: revisionPrompt, quietToLoud: true }))
+                    () => runSimGeneration('', revisionPrompt, SIM_POSITIONS.BOTTOM))
             );
             // preset 전환 중 chat_metadata 가 바뀌었을 수 있어 live sim 재조회
             const liveSims = getSimulations();
