@@ -190,7 +190,7 @@
     cursor: pointer;
     font-size: 16px;
 }
-.sim-favorite-toggle[aria-pressed="true"], .sim-favorites-filter[aria-pressed="true"] { color: var(--SmartThemeQuoteColor, #d6bb73); }
+.sim-favorite-toggle[aria-pressed="true"], .sim-favorites-filter[aria-pressed="true"] { color: #ffd54f; }
 .sim-favorite-toggle:disabled { opacity: .5; cursor: wait; }
 .sim-prompt-results { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; }
 .sim-prompt-result {
