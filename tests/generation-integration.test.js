@@ -6,13 +6,17 @@ import { loadModule } from './harness.js';
 async function setup(language = 'default') {
     const sim = { id: 'sim-1', promptText: 'Independent scene', responses: ['The scene begins.'], injectPosition: 'bottom' };
     const chat = [{ name: 'Dana', is_user: true, mes: 'Main story stays here.' }];
-    const S = { rpDrafts: { '["sim-1",0]': 'Hello' }, currentView: 'detail', currentSimId: sim.id };
+    const S = { createDrafts: {}, rpDrafts: { '["sim-1",0]': 'Hello' }, currentView: 'detail', currentSimId: sim.id };
     const events = new EventEmitter();
     let failRequest = false, failSave = false, switchChat = false, prompt = '', saved = 0;
-    const errors = [], requests = [];
+    const errors = [], requests = [], notices = [];
+    let noticeId = 0;
+    const ctx = { name1: 'Dana', name2: 'Alex', characterId: 0, characters: [{name:'Alex',avatar:'Alex.png'}] };
     const prompts = new Map();
-    const { module: generation } = await loadModule('generation.js', ['generation.js', 'rp-data.js', 'responseData.js', 'constants.js', 'output-language.js'], {
-        'extensions.js': { getContext: () => ({ name1: 'Dana', name2: 'Alex' }) },
+    const dialogHandlers = {};
+    const overlay = { innerHTML: '', className: '', remove() {}, addEventListener() {}, querySelector: selector => ({addEventListener: (event, fn) => { dialogHandlers[selector+':'+event] = fn; }}) };
+    const { module: generation } = await loadModule('generation.js', ['generation.js', 'rp-data.js', 'responseData.js', 'constants.js', 'output-language.js', 'completion-events.js'], {
+        'extensions.js': { getContext: () => ctx },
         'script.js': {
             chat, main_api: 'openai', isGenerating: () => false,
             substituteParams: text => text.replaceAll('{{char}}', 'Alex').replaceAll('{{user}}', 'Dana'),
@@ -28,6 +32,8 @@ async function setup(language = 'default') {
                 return 'Character answer';
             },
         },
+        '../../../utils.js': { uuidv4: () => `notice-${++noticeId}` },
+        'prompt-storage.js': { getSavedPrompts: () => [], updateSavedPrompts: async () => {} },
         'utils.js': { normalizeSimPosition: p => p, applySwap: t => t, getSimAliases: () => ({}) },
         'config.js': { getOutputLanguage: () => language },
         'store.js': { getEffectivePromptText: s => s.promptText, getSimulations: () => [sim], getCurrentChatKey: () => 'room', saveSimulationsVerified: async () => {
@@ -38,11 +44,13 @@ async function setup(language = 'default') {
         'promptPreview.js': { withPromptIntercept: async (_meta, fn) => fn() },
         'state.js': { S },
     }, {
-        document: { getElementById: () => null, querySelectorAll: () => [] },
+        window: { dispatchEvent: e => { notices.push(e.detail); } },
+        CustomEvent: class { constructor(type, opts) { this.type=type; this.detail=opts.detail; } },
+        document: { getElementById: id => id==='sim-part-revision-feedback'?{value:'Make it warmer'}:null, querySelectorAll: () => [], createElement: () => overlay, body:{appendChild() {}} },
         toastr: { warning() {}, success() {}, info() {}, error: text => errors.push(text) },
         console: { ...console, error() {} },
     });
-    return { generation, sim, S, chat, errors, prompts, requests, prompt: () => prompt, saved: () => saved,
+    return { generation, sim, S, chat, ctx, notices, dialogHandlers, errors, prompts, requests, prompt: () => prompt, saved: () => saved,
         failRequest: () => { failRequest = true; }, failSave: () => { failSave = true; }, switchChat: () => { switchChat = true; } };
 }
 test('RP submits in-character directive, saves paired turn, leaves main chat unchanged', async () => {
@@ -122,4 +130,49 @@ test('chat switch during generation cancels without saving to another character'
     await h.generation.handleContinueSimulation(h.sim, 0, '', { rpInput: 'Hello' });
     assert.equal(h.sim.continuations, undefined);
     assert.equal(h.saved(), 0);
+});
+
+for (const [operation,options,direction] of [
+ ['continue',{},''],['directed-continue',{},'Go outside'],['rp',{rpInput:'Hello'},''],
+ ['part-regenerate',{regenerate:true},'']
+]) test(`${operation} emits exactly one content-free completion after verified save`,async()=>{
+ const h=await setup();
+ if(options.regenerate)h.sim.continuations={'0':['Previous continuation']};
+ await h.generation.handleContinueSimulation(h.sim,0,direction,options);
+ assert.equal(h.saved(),1);assert.equal(h.notices.length,1);
+ assert.equal(h.notices[0].operation,operation);
+ assert.equal(h.notices[0].name,'Alex');assert.equal(h.notices[0].avatar,'Alex.png');
+ assert.ok(!JSON.stringify(h.notices).includes('Character answer'));
+});
+test('new, slash and unsaved temporary responses notify without depending on popup toasts',async()=>{
+ for(const opts of [{ui:true},{ui:false,notify:false},{ui:false,noSave:true}]){
+  const h=await setup();
+  const result=await h.generation.sendSimulation({rawPrompt:'Test',...opts});
+  assert.ok(result);assert.equal(h.notices.length,1);assert.equal(h.notices[0].operation,'new');
+  assert.equal(h.saved(),opts.noSave?0:1);
+ }
+});
+test('whole response regeneration emits once after storing its new variant',async()=>{
+ const h=await setup();await h.generation.handleRegenerateSimulation(h.sim);
+ assert.equal(h.sim.responses.length,2);assert.equal(h.saved(),1);
+ assert.equal(h.notices.length,1);assert.equal(h.notices[0].operation,'regenerate');
+});
+for(const failure of ['failRequest','failSave','switchChat'])test(`${failure} cannot send a successful simulation completion`,async()=>{
+ for(const operation of ['new','regenerate','continue']){
+  const h=await setup();h[failure]();
+  if(operation==='new')await h.generation.sendSimulation({rawPrompt:'Test',ui:false});
+  else if(operation==='regenerate')await h.generation.handleRegenerateSimulation(h.sim);
+  else await h.generation.handleContinueSimulation(h.sim,0);
+  assert.equal(h.notices.length,0);
+ }
+});
+
+test('part revision only notifies after a successful saved revision',async()=>{
+ for(const failure of [null,'failRequest','failSave','switchChat']){
+  const h=await setup();if(failure)h[failure]();
+  h.generation.showPartRevisionDialog(h.sim,0,0);
+  await h.dialogHandlers['#sim-part-revision-send:click']();
+  assert.equal(h.notices.length,failure?0:1);
+  if(!failure)assert.equal(h.notices[0].operation,'revision');
+ }
 });

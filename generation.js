@@ -1,3 +1,4 @@
+import { createCompletionNotice } from './completion-events.js';
 import { RP_INSTRUCTION, responseTranscript, getRpInput, setRpInput, draftKey } from './rp-data.js';
 import { getSavedPrompts, updateSavedPrompts } from './prompt-storage.js';
 /**
@@ -315,6 +316,7 @@ export async function sendSimulation({
     }
 
     const anchor = makeChatAnchor(chat);
+    const notifyCompleted = createCompletionNotice('new');
     enterSimGeneratingMode('sim-regenerate');
     try {
         if (!isTemp) {
@@ -358,6 +360,7 @@ export async function sendSimulation({
         }
         delete S.createDrafts[originChatKey];
 
+        notifyCompleted();
         if (notify) showSimNotification(targetSim);
         console.log(DEBUG_PREFIX, 'Simulation response received.');
         return { sim: targetSim, text: rawResponse };
@@ -445,6 +448,7 @@ export async function handleRegenerateSimulation(sim) {
     enterSimGeneratingMode('sim-regenerate');
 
     const simId = sim.id;
+    const notifyCompleted = createCompletionNotice('regenerate');
     try {
         const rawResponse = await withGenerationPreset(sim.presetName, sim.togglePresetName, () =>
             withSimIntercept(
@@ -460,6 +464,7 @@ export async function handleRegenerateSimulation(sim) {
         targetSim.currentIndex = targetSim.responses.length - 1;
         if (!S.tempSim || S.tempSim.id !== simId) await saveSimulationsVerified();
 
+        notifyCompleted();
         showSimNotification(targetSim);
     } catch (err) {
         if (S.simAborted) {
@@ -500,6 +505,7 @@ export async function handleContinueSimulation(sim, responseIdx, direction = '',
     const rpName = oldRp?.name || sim.userAlias || getContext().name1 || 'User';
     const label = regenerate ? '파트 재생성' : isRp ? 'RP 답변' : '이어쓰기';
     let appended = false;
+    const notifyCompleted = createCompletionNotice(regenerate ? 'part-regenerate' : isRp ? 'rp' : direction ? 'directed-continue' : 'continue');
 
     const continuePrompt = substituteParams(getEffectivePromptText(sim));
 
@@ -533,6 +539,7 @@ export async function handleContinueSimulation(sim, responseIdx, direction = '',
 
         if (!S.tempSim || S.tempSim.id !== target.id) await saveSimulationsVerified();
 
+        notifyCompleted();
         toastr.success(regenerate ? '파트를 재생성했습니다.' : isRp ? 'RP 답변을 저장했습니다.' : '응답이 이어쓰기되었습니다.', '시뮬 매니저');
     } catch (err) {
         if (S.simAborted) {
@@ -776,6 +783,7 @@ ${feedback}
 
 You are an editor. Rewrite ONLY the original_message above based on the feedback. Do NOT roleplay. Do NOT continue the story. Begin the revised text now:`;
 
+        const notifyCompleted = createCompletionNotice('revision');
         enterSimGeneratingMode('sim-regenerate');
         try {
             const rawResponse = await withGenerationPreset(sim.presetName, sim.togglePresetName, () =>
@@ -789,6 +797,7 @@ You are an editor. Rewrite ONLY the original_message above based on the feedback
             appendPartRevision(target, responseIdx, partIdx, rawResponse);
 
             if (!S.tempSim || S.tempSim.id !== target.id) await saveSimulationsVerified();
+            notifyCompleted();
             toastr.success(partIdx === 0
                 ? '수정본을 새 답변으로 저장했습니다. 이전 답변에서 원문을 볼 수 있습니다.'
                 : '수정본을 이 파트의 새 버전으로 저장했습니다. 파트의 ‹ › 로 원문을 볼 수 있습니다.', '통제광');

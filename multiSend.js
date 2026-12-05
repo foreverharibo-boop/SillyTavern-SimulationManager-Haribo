@@ -1,3 +1,4 @@
+import { createCompletionNotice } from './completion-events.js';
 import { getSavedPrompts, updateSavedPrompts } from './prompt-storage.js';
 /**
  * 다중 전송: 여러 채팅방을 순회하며 같은 시뮬을 생성한다.
@@ -346,6 +347,7 @@ export async function handleMultiSendSimulation(targets, opts) {
 
             S.simAborted = false;
             const anchor = makeChatAnchor(chat);
+            const notifyCompleted = createCompletionNotice('multi-send');
             const rawResponse = await withGenerationPreset(opts.chosenPresetName, opts.chosenTogglePresetName, () =>
                 withSimIntercept({ kind: `다중 전송: ${target.name}`, position: sim.injectPosition }, () =>
                     runSimGeneration(SIM_SYSTEM_INSTRUCTION, resolved, sim.injectPosition))
@@ -382,6 +384,7 @@ export async function handleMultiSendSimulation(targets, opts) {
                 originSimId = sim.id;
             }
 
+            notifyCompleted();
             success++;
             updateMultiSendPanel(i, targets.length, target.name, '완료 ✓');
         } catch (err) {
